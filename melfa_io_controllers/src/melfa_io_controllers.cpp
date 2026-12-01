@@ -196,6 +196,24 @@ namespace melfa_io_controllers
      */
     try
     {
+      // ★Jazzy では controller のノードが「渡されたパラメータを自動で宣言」しなくなった
+      //   （Humble の allow_undeclared_parameters / automatically_declare_parameters_from_overrides
+      //   が既定でなくなった）。宣言せずに get_parameter すると例外 → configure が ERROR になる
+      //   （2026-12-01 実機で発覚）。読む前に宣言する。
+      for (const char *p : {"hand_io_state_interfaces", "plc_link_io_state_interfaces",
+                            "safety_io_state_interfaces", "io_unit_state_interfaces",
+                            "misc1_io_state_interfaces", "misc2_io_state_interfaces",
+                            "misc3_io_state_interfaces", "misc_io_state_interfaces",
+                            "hand_io_command_interfaces", "plc_link_io_command_interfaces",
+                            "safety_io_command_interfaces", "io_unit_command_interfaces",
+                            "misc1_io_command_interfaces", "misc2_io_command_interfaces",
+                            "misc3_io_command_interfaces", "misc_io_command_interfaces"})
+      {
+        if (!get_node()->has_parameter(p))
+        {
+          get_node()->declare_parameter<std::vector<std::string>>(p, std::vector<std::string>{});
+        }
+      }
       hand_io_state_interfaces_ = get_node()->get_parameter("hand_io_state_interfaces").as_string_array();
       plc_link_io_state_interfaces_ = get_node()->get_parameter("plc_link_io_state_interfaces").as_string_array();
       safety_io_state_interfaces_ = get_node()->get_parameter("safety_io_state_interfaces").as_string_array();
@@ -253,8 +271,15 @@ namespace melfa_io_controllers
       configure_mode_srv_ = get_node()->create_service<melfa_msgs::srv::ModeConfigure>(
           "~/configure_mode", std::bind(&MelfaGPIOController::configControlMode, this, std::placeholders::_1, std::placeholders::_2));
     }
+    catch (const std::exception &e)
+    {
+      // 理由を出さずに ERROR を返すと、なぜ configure に失敗したのか分からない（2026-12-01）
+      RCLCPP_ERROR(get_node()->get_logger(), "on_configure failed: %s", e.what());
+      return LifecycleNodeInterface::CallbackReturn::ERROR;
+    }
     catch (...)
     {
+      RCLCPP_ERROR(get_node()->get_logger(), "on_configure failed: unknown exception");
       return LifecycleNodeInterface::CallbackReturn::ERROR;
     }
     return LifecycleNodeInterface::CallbackReturn::SUCCESS;
